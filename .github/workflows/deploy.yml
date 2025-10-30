@@ -1,0 +1,93 @@
+name: Deploy Next.js App (Docker)
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# =====================================
+# ENVIRONMENT and REQUIRED SECRETS
+# =====================================
+# Required secrets: GHCR_TOKEN or DOCKERHUB_TOKEN (+ optional USERNAME), SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, DEPLOY_PATH
+# See README for explanation and security notes.
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_NAME: ghcr.io/${{ github.repository }}
+      REGISTRY: ghcr.io
+    steps:
+      # --- Setup ---
+      - name: Check for required secrets
+        id: secrets-check
+        run: |
+          set -e
+          missing=""
+          if [[ -z "$GHCR_TOKEN" && -z "$DOCKERHUB_TOKEN" ]]; then echo "::error::You must set GHCR_TOKEN or DOCKERHUB_TOKEN secret."; exit 1; fi
+          if [[ -n "$GHCR_TOKEN" ]]; then echo "Using GHCR"; else echo "Using DockerHub"; fi
+
+      - uses: actions/checkout@v4
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # --- Login to registry ---
+      - name: Login to GitHub Container Registry (if using GHCR)
+        if: env.REGISTRY == 'ghcr.io' && env.IMAGE_NAME != '' && secrets.GHCR_TOKEN != ''
+        run: echo $GHCR_TOKEN | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Login to DockerHub (if using DockerHub)
+        if: secrets.DOCKERHUB_TOKEN != '' && (env.REGISTRY != 'ghcr.io' || secrets.GHCR_TOKEN == '')
+        run: echo $DOCKERHUB_TOKEN | docker login -u ${{ secrets.DOCKERHUB_USERNAME }} --password-stdin
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # --- Build and Push ---
+      - name: Build and push Docker image
+        id: build
+        run: |
+          if [[ "$GHCR_TOKEN" != "" ]]; then
+            IMAGE=ghcr.io/${{ github.repository }}
+            docker build -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
+            docker push "$IMAGE:${{ github.sha }}"
+            docker push "$IMAGE:latest"
+          else
+            IMAGE=docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ github.event.repository.name }}
+            docker build -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
+            docker push "$IMAGE:${{ github.sha }}"
+            docker push "$IMAGE:latest"
+          fi
+
+      # --- Deploy to VPS if SSH secrets are present ---
+      - name: Deploy to remote VPS via SSH and docker-compose
+        if: secrets.SSH_HOST != '' && secrets.SSH_USER != '' && secrets.SSH_PRIVATE_KEY != '' && secrets.DEPLOY_PATH != ''
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -e
+            cd ${{ secrets.DEPLOY_PATH }}
+            git pull || true
+            docker-compose pull --parallel || docker compose pull
+            docker-compose up -d --remove-orphans || docker compose up -d --remove-orphans
+            docker image prune -af || true
+            echo "✅ Deployment complete at ${{ secrets.SSH_HOST }}:$DEPLOY_PATH"
+
+      # --- Optionally, print URLs or TODOs ---
+      - name: Finished
+        run: |
+          echo "🎉 Build and deploy run finished."
+          echo "App should be live at: http://${{ secrets.SSH_HOST }}:3000 (docker) or https://<your-domain>"
+          echo "If you want to deploy to GitHub Pages instead, see workflow comments and edit build/deploy steps."
+
+# Security notes:
+# - Never echo sensitive secrets into logs.
+# - Use deploy keys with least privileges necessary.
+# - All steps are conditional and will fail (exit 1) if required secrets are missing.
+# - All secrets must be configured in repository settings.

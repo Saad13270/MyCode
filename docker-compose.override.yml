@@ -1,0 +1,14 @@
+version: '3.9'
+services:
+  web:
+    volumes:
+      - ./:/app:delegated # Mount everything for local dev
+      - /app/node_modules # Prevent local overwrite
+    # Logging (compose v3+)
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Uncomment if you want hot reload:
+    # command: npm run dev
