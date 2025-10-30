@@ -34,6 +34,7 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+<<<<<<< HEAD
 
 ## Dockerized Deployment with GitHub Actions: Quick Start
 
@@ -80,3 +81,5 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 - Docker image/tag issues: try removing `:latest` tags or use full SHA tag only.
 - See TODO comments in Dockerfile and compose for environment variable setup if your app requires any at runtime.
 ---
+=======
+>>>>>>> 13d54a18e11e2c8115cd0eedf25e53bba3c6f7ab
